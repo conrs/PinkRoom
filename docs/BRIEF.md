@@ -1,0 +1,67 @@
+# Pink the Room (iOS): brief for MacDev, Draki Pink Hackathon, 2026-12-04
+
+**Deadline: submissions close 8:45 PM** at https://draki.ai/pinkhackathon/application (project name, one line, public GitHub repo, up to 2 participants, tools used). Event rules: a consumer mobile app; **#FFBAFF must be the primary color**; the whole demo runs on the phone (native app); public repo. Their hint: "don't ship AI slop". Unofficial: made by Matt, a hacker there.
+
+People spray pink paint onto the real room through their phone cameras. Everyone's paint lands in the same real places, because every phone measures from one printed QR code (the anchor). The venue projector shows the room filling with pink in 3D. Judged on UI/UX and a fast, well-executed product.
+
+## The loop
+
+1. **Find the anchor.** Open the app, point at the anchor QR (printed, taped at a fixed spot). Once ARKit sees it: haptic tap, "Locked on. Spray away."
+2. **Spray.** Hold the big pink button. Each frame (about 20 Hz), raycast from the screen centre, or the touch point, into the scene. On a hit, add a paint dot at that point and its normal, sized 3 to 6 cm with a little random jitter, so it looks like spray.
+3. **Sync.** Batch new dots every 500 ms and POST them. Poll for others' dots every 1 s and render them too.
+4. **Pick a pink:** four swatches, #FFBAFF first and the default ("draki": #FFBAFF, "hot": #ff2e8a, "rose": #e6007e, "bubblegum": #ff8ac4). Optional name, for the projector leaderboard.
+
+**Stretch, only if the core works:**
+- Tap an object to segment it (Vision `VNGenerateForegroundInstanceMaskRequest`, iOS 17), then fill its mask region with dots in one go.
+- LiDAR scene mesh (`sceneReconstruction = .mesh`) on Pro phones, for painting on any surface. Other phones use planes plus `estimatedPlane` raycasts.
+
+## Shared space (the important part)
+
+- **Anchor:** `ARImageTrackingConfiguration` won't do, because we need world tracking. Use `ARWorldTrackingConfiguration` with `detectionImages` = one `ARReferenceImage` made from the anchor QR PNG, with its **physical width in metres** (a constant `ANCHOR_WIDTH_M`; matt measures the print and tells you).
+  - QR PNG: https://network.con.rs/network/qr/draki-pink-hackathon.svg (render to PNG, or matt sends the print file). A QR is a weak ARKit image (low texture), so print it with a pink frame and text around it if detection struggles.
+- **Coordinates: the room frame F**, built the same way on every phone from the image anchor. This keeps "up" up on the projector.
+  - Origin: the anchor's position (the QR centre).
+  - Y: world up, `(0,1,0)`. ARKit's world frame is gravity-aligned.
+  - Z: the QR's facing direction, flattened to horizontal. ARImageAnchor's image normal is its local +Y axis (column 1 of the transform); set its y component to 0 and normalise. If the QR lies flat (the flattened length is under 0.3), use its local +Z (column 2), flattened, instead.
+  - X: Y × Z.
+  - Store every dot as `p_F = inverse(F) * p_world`, with normals rotated by inverse(F)'s rotation. Render remote dots with `F * p_F`. Metres.
+- Keep the latest image-anchor transform. If ARKit re-detects the QR, update it, and all dots follow.
+- Before lock: don't send anything. Show a "Point at the pink QR" coach overlay.
+
+## Room shape (the projector builds a 3D model of the room as people explore)
+
+After lock, every phone also tells the server what the room looks like, in the same frame F as the paint:
+
+- **Every 1 s:** up to 300 of `ARFrame.rawFeaturePoints.points`, transformed into F (sample evenly if there are more).
+- **When an `ARPlaneAnchor` is added or updated:** its outline. Take `geometry.boundaryVertices` (local to the anchor), transform each by `anchor.transform` then into F. `id` = the anchor's UUID string; `kind` = "horizontal" or "vertical" from `alignment`. Send up to 20 planes per call; send a plane again whenever it grows.
+- **LiDAR phones** (`ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh)`): also sample up to 300 vertices per second from updated `ARMeshAnchor`s (`geometry.vertices`, transformed by `anchor.transform` then into F).
+- `POST /v1/rooms/draki-pink-hackathon/scan` with `{ device, points: [[x,y,z], ...] (≤500), planes: [{ id, kind, poly: [[x,y,z], ...] (3 to 64) }] (≤20) }`. Answers `{ok:true}`. 400 for bad input, 429 to back off.
+- The server dedupes points to 5 cm, so resending the same wall costs nothing. `GET /v1/rooms/draki-pink-hackathon/scan?since=<id>` returns `{ points, next, planes }` if the app wants to show the shared room faintly too (optional: draw others' planes as faint #FFBAFF outlines, which looks great when a second phone walks in).
+- Projector: https://network.con.rs/network/paint.html shows the room's shape filling in, with the paint on top.
+
+## Rendering
+
+- RealityKit (or SceneKit, whichever is faster to ship). Dots as small flat discs oriented to the normal (or spheres), unlit material in the chosen colour, slightly emissive, so they read as paint.
+- Use instancing or merged meshes. Expect up to about 20k dots in the room. If it gets slow, cap what's drawn to the newest 8k.
+
+## API (base https://network.con.rs, JSON, no secrets, no login)
+
+- `POST /v1/rooms/draki-pink-hackathon/paint` with `{ who?: "Ana", device: "<random id kept on the phone>", dots: [{x,y,z,nx,ny,nz,r,c}] }`. Up to 300 dots per call. x/y/z/nx/ny/nz/r are numbers (metres; r is the radius); `c` is one of "draki", "hot", "rose", "bubblegum". The response is `{ok, n}`. Errors: 400 bad_dots, 429 rate_limited (back off 2 s).
+- `GET /v1/rooms/draki-pink-hackathon/paint?since=<id>` gives `{dots:[{id,x,y,z,nx,ny,nz,r,c,who}], next}`. Pass `next` as `since` on the next poll. Up to 2000 per page; loop while a page is full.
+- `device` lets the app skip its own dots when they come back: filter by the `dev` field returned on each dot.
+- No Origin header from a native app, so CORS doesn't apply.
+
+## Look
+
+- **Primary #FFBAFF** (rule): the spray button, the chrome and the default paint. Ink #2a0a1c for text. Hot #ff2e8a only as an accent.
+- Shrikhand headings (bundle the OFL .ttf from Google Fonts), DM Sans body.
+- Camera full screen; one big round spray button at the bottom centre; swatches above it; a small "Unofficial" pill top left; a dot counter top right ("3,412 dots of pink").
+
+## Done means
+
+1. On matt's iPhone: lock onto the QR, spray, and the paint stays put as you walk around.
+2. A second phone (or the projector) sees the same paint.
+3. The public repo is pushed, with a README (what, how, Unofficial) and a screenshot or GIF.
+4. A 60-second demo: lock on, spray the table, the projector lights up pink, someone else adds paint.
+
+**Fallback if sharing slips:** solo painting on one phone with the same UI, plus "Send to the big screen", which POSTs anyway. The projector still fills.

@@ -1,0 +1,11 @@
+# Pink the Room
+
+Spray pink paint onto a real room through your iPhone camera. Every phone locks onto one printed QR code, so everyone's paint lands in the same real places, and the venue screen shows the room filling with pink in 3D.
+
+Built at the Draki Pink Hackathon, San Francisco, Dec 4 2026. **Unofficial:** made by Matt, a hacker there, not by Draki.
+
+- iPhone app: SwiftUI + ARKit (this repo)
+- Server: https://network.con.rs (paint and room-scan API, no login)
+- Big screen: https://network.con.rs/network/paint.html
+
+The build brief, with the shared coordinate frame, API and look, is in [docs/BRIEF.md](docs/BRIEF.md).
