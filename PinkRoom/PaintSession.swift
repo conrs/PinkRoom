@@ -6,6 +6,8 @@ import UIKit
 /// Runs the AR session, the spray can, and the sync with the big screen.
 /// Everything here runs on the main thread (ARSession's delegate queue defaults to main).
 final class PaintSession: NSObject, ObservableObject, ARSessionDelegate {
+    enum Tool { case spray, scrub }
+
     @Published private(set) var locked = false
     @Published private(set) var solo = false
     @Published private(set) var dotCount = 0
@@ -13,6 +15,15 @@ final class PaintSession: NSObject, ObservableObject, ARSessionDelegate {
     @Published private(set) var toast: String?
     @Published private(set) var trackingHint: String?
     @Published var color: Pink = .draki
+    /// Spray adds paint; Scrub rubs it away.
+    @Published var tool: Tool = .spray {
+        didSet { if tool != oldValue { updateSpray() } }
+    }
+    /// "Get closer" and friends, while scrubbing.
+    @Published private(set) var scrubHint: String?
+    /// Pink Finds: how many of the hidden gems are found, of how many.
+    @Published private(set) var findsFound = 0
+    @Published private(set) var findsTotal = 0
     /// A logo is picked: the spray button stamps it once per press instead of spraying.
     @Published var stencil: Stencil?
     @Published var name: String {
@@ -22,16 +33,31 @@ final class PaintSession: NSObject, ObservableObject, ARSessionDelegate {
     /// The spray button is held.
     var buttonDown = false {
         didSet {
-            if buttonDown, !oldValue, stencil != nil { stampStencil() }
+            if buttonDown, !oldValue, tool == .spray, stencil != nil { stampStencil() }
             updateSpray()
         }
     }
-    /// A finger is painting directly on the camera view.
-    var touchPoint: CGPoint? { didSet { updateSpray() } }
+    /// A finger is painting directly on the camera view. A touch that lands on a find claims it instead.
+    var touchPoint: CGPoint? {
+        didSet {
+            if let point = touchPoint, oldValue == nil {
+                claimRef = findRef(at: point)
+            } else if touchPoint == nil, let ref = claimRef {
+                claimRef = nil
+                claim(ref)
+            }
+            updateSpray()
+        }
+    }
+    private var claimRef: String?
 
     let device: String
     private let api = PaintAPI()
     private let renderer = DotRenderer()
+    private let finds = FindsLayer()
+    private var pollingFinds = false
+    private var claiming = false
+    private var findsPausedUntil = Date.distantPast
     private weak var view: ARSCNView?
     private var room: RoomFrame?
 
@@ -46,10 +72,20 @@ final class PaintSession: NSObject, ObservableObject, ARSessionDelegate {
     private var dirtyPlanes: [UUID: ARPlaneAnchor] = [:]
     private var dirtyMeshes: [UUID: ARMeshAnchor] = [:]
 
+    private var pendingScrubs: [WireScrub] = []
+    private var sendingScrubs = false
+    private var pollingScrubs = false
+    private var scrubCursor = 0
+    private var scrubBackoffUntil = Date.distantPast
+    private var scrubPollPausedUntil = Date.distantPast
+    private var scrubTimer: Timer?
+    private var lastScrubCamera: SIMD3<Float>?
+
     private var timers: [Timer] = []
     private var sprayTimer: Timer?
     private var toastTask: Task<Void, Never>?
     private let haptic = UIImpactFeedbackGenerator(style: .soft)
+    private let scrubHaptic = UIImpactFeedbackGenerator(style: .light)
 
     override init() {
         let defaults = UserDefaults.standard
@@ -71,6 +107,7 @@ final class PaintSession: NSObject, ObservableObject, ARSessionDelegate {
         view.rendersContinuously = true
         renderer.roomNode.isHidden = true
         view.scene.rootNode.addChildNode(renderer.roomNode)
+        renderer.roomNode.addChildNode(finds.node)
         view.session.delegate = self
         run()
         startTimers()
@@ -101,8 +138,14 @@ final class PaintSession: NSObject, ObservableObject, ARSessionDelegate {
             every(0.5) { [weak self] in self?.sendTick() },
             every(1.0) { [weak self] in self?.pollTick() },
             every(1.0) { [weak self] in self?.scanTick() },
+            every(0.3) { [weak self] in self?.scrubSendTick() },
+            every(1.0) { [weak self] in self?.scrubPollTick() },
+            every(3.0) { [weak self] in self?.findsTick() },
+            every(0.1) { [weak self] in self?.findsFadeTick() },
         ]
         pollTick()
+        scrubPollTick()
+        findsTick()
     }
 
     /// Timers in .common mode keep firing while a finger is down.
@@ -181,7 +224,19 @@ final class PaintSession: NSObject, ObservableObject, ARSessionDelegate {
     // MARK: Spray
 
     private func updateSpray() {
-        let on = room != nil && ((buttonDown && stencil == nil) || touchPoint != nil)
+        let scrubbing = room != nil && tool == .scrub && buttonDown
+        if scrubbing, scrubTimer == nil {
+            scrubHaptic.prepare()
+            lastScrubCamera = nil
+            scrubTimer = every(0.1) { [weak self] in self?.scrubTick() }
+            scrubTick()
+        } else if !scrubbing {
+            scrubTimer?.invalidate()
+            scrubTimer = nil
+            if scrubHint != nil { scrubHint = nil }
+        }
+
+        let on = room != nil && tool == .spray && ((buttonDown && stencil == nil) || (touchPoint != nil && claimRef == nil))
         if on, sprayTimer == nil {
             haptic.prepare()
             sprayTimer = every(1.0 / 20) { [weak self] in self?.sprayTick() }
@@ -214,7 +269,7 @@ final class PaintSession: NSObject, ObservableObject, ARSessionDelegate {
                 r: Float.random(in: 0.015...0.03),
                 color: color
             )
-            renderer.add(dot)
+            renderer.addLocal(dot)
             pending.append(dot.wire)
             hits += 1
         }
@@ -264,7 +319,7 @@ final class PaintSession: NSObject, ObservableObject, ARSessionDelegate {
             for c in 0..<stencil.cols where stencil.cells[r * stencil.cols + c] {
                 let world = p + right * ((Float(c) - halfW) * cell) + up * ((halfH - Float(r)) * cell)
                 let dot = PaintDot(p: room.toRoom(point: world), n: nRoom, r: 0.006, color: color)
-                renderer.add(dot)
+                renderer.addLocal(dot)
                 pending.append(dot.wire)
                 count += 1
             }
@@ -272,6 +327,157 @@ final class PaintSession: NSObject, ObservableObject, ARSessionDelegate {
         renderer.flush()
         dotCount += count
         UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+
+    // MARK: Scrub
+
+    /// Every 100 ms while Scrub is held: the hit must be close, and the phone must be moving.
+    private func scrubTick() {
+        guard let view, let room, let camera = view.session.currentFrame?.camera else { return }
+        if case .notAvailable = camera.trackingState { return }
+        let cameraPosition = SIMD3(camera.transform.columns.3.x, camera.transform.columns.3.y, camera.transform.columns.3.z)
+        let moved = lastScrubCamera.map { simd_distance($0, cameraPosition) } ?? 0
+        lastScrubCamera = cameraPosition
+
+        let centre = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+        guard let hit = raycast(view, centre) else {
+            setScrubHint("Point at the paint")
+            return
+        }
+        let t = hit.worldTransform
+        let p = SIMD3(t.columns.3.x, t.columns.3.y, t.columns.3.z)
+        guard simd_distance(p, cameraPosition) <= ScrubRule.maxReach else {
+            setScrubHint("Get closer")
+            return
+        }
+        setScrubHint(nil)
+        guard moved >= ScrubRule.minMove else { return }
+
+        let f = room.toRoom(point: p)
+        pendingScrubs.append(WireScrub(x: rounded(f.x), y: rounded(f.y), z: rounded(f.z),
+                                       r: ScrubRule.radius, amount: ScrubRule.amount))
+        scrubHaptic.impactOccurred(intensity: 0.5)
+    }
+
+    private func setScrubHint(_ hint: String?) {
+        if scrubHint != hint { scrubHint = hint }
+    }
+
+    private func scrubSendTick() {
+        guard !sendingScrubs, !pendingScrubs.isEmpty, Date() >= scrubBackoffUntil else { return }
+        let batch = Array(pendingScrubs.prefix(60))
+        pendingScrubs.removeFirst(batch.count)
+        sendingScrubs = true
+        Task { @MainActor in
+            defer { self.sendingScrubs = false }
+            do {
+                try await self.api.postScrubs(device: self.device, scrubs: batch)
+                self.offline = false
+            } catch APIError.status(400) {
+                // Bad scrubs: drop them rather than retry forever.
+            } catch {
+                self.pendingScrubs.insert(contentsOf: batch, at: 0)
+                self.scrubBackoffUntil = Date().addingTimeInterval(2)
+                if case APIError.status(429) = error {} else { self.offline = true }
+            }
+        }
+    }
+
+    /// Everyone's scrubs, our own included: they wear dots only once the server has them, like the big screen.
+    private func scrubPollTick() {
+        guard !pollingScrubs, Date() >= scrubPollPausedUntil else { return }
+        pollingScrubs = true
+        Task { @MainActor in
+            defer { self.pollingScrubs = false }
+            do {
+                var applied = false
+                var more = true
+                while more {
+                    let page = try await self.api.getScrubs(since: self.scrubCursor)
+                    for scrub in page.scrubs {
+                        self.renderer.apply(scrub)
+                        applied = true
+                    }
+                    if let next = page.next { self.scrubCursor = next }
+                    more = page.scrubs.count >= 5000 && page.next != nil
+                }
+                if applied { self.renderer.flush() }
+            } catch APIError.status(404) {
+                self.scrubPollPausedUntil = Date().addingTimeInterval(30) // not deployed yet
+            } catch {
+                // Paint polling already reports offline.
+            }
+        }
+    }
+
+    // MARK: Pink Finds
+
+    private func findsTick() {
+        guard !pollingFinds, Date() >= findsPausedUntil else { return }
+        pollingFinds = true
+        Task { @MainActor in
+            defer { self.pollingFinds = false }
+            do {
+                let page = try await self.api.getFinds()
+                self.finds.update(page.finds)
+                let total = page.total ?? page.finds.count
+                let found = page.found ?? page.finds.filter(\.isFound).count
+                if total != self.findsTotal { self.findsTotal = total }
+                if found != self.findsFound { self.findsFound = found }
+            } catch APIError.status(404) {
+                self.findsPausedUntil = Date().addingTimeInterval(30) // not deployed yet
+            } catch {
+                // Paint polling already reports offline.
+            }
+        }
+    }
+
+    /// Finds live in F, so they only make sense once locked onto the QR (not solo).
+    private func findsFadeTick() {
+        guard let room, !solo, let camera = view?.session.currentFrame?.camera else {
+            finds.node.isHidden = true
+            return
+        }
+        finds.node.isHidden = false
+        let c = camera.transform.columns.3
+        finds.fade(camera: room.toRoom(point: SIMD3(c.x, c.y, c.z)))
+    }
+
+    /// The find whose spot a tap's raycast lands within 15 cm of.
+    private func findRef(at point: CGPoint) -> String? {
+        guard let view, let room, !solo, let hit = raycast(view, point) else { return nil }
+        let t = hit.worldTransform
+        return finds.find(near: room.toRoom(point: SIMD3(t.columns.3.x, t.columns.3.y, t.columns.3.z)), within: FindRule.tapReach)
+    }
+
+    private func claim(_ ref: String) {
+        guard !claiming, let room, let camera = view?.session.currentFrame?.camera else { return }
+        let c = camera.transform.columns.3
+        let at = room.toRoom(point: SIMD3(c.x, c.y, c.z))
+        let who = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        claiming = true
+        Task { @MainActor in
+            defer { self.claiming = false }
+            switch await self.api.claimFind(ref: ref, device: self.device, who: who.isEmpty ? nil : String(who.prefix(40)), at: at) {
+            case .found:
+                self.finds.sparkle(ref)
+                self.finds.markFound(ref)
+                UIImpactFeedbackGenerator(style: .heavy).impactOccurred(intensity: 1)
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                self.show("You found it!")
+                self.findsFound = min(self.findsTotal, self.findsFound + 1)
+                self.findsTick()
+            case .taken(let by):
+                self.finds.markFound(ref)
+                UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                self.show("Already found by \(by ?? "someone")")
+                self.findsTick()
+            case .tooFar:
+                self.show("Get closer")
+            case .failed:
+                self.show("Couldn't reach the server. Try again.")
+            }
+        }
     }
 
     private func raycast(_ view: ARSCNView, _ point: CGPoint) -> ARRaycastResult? {
@@ -318,8 +524,13 @@ final class PaintSession: NSObject, ObservableObject, ARSessionDelegate {
                 var more = true
                 while more {
                     let page = try await self.api.getPaint(since: self.cursor)
-                    for remote in page.dots where !self.caughtUp || remote.dev != self.device {
-                        self.renderer.add(PaintDot(remote: remote))
+                    for remote in page.dots {
+                        if self.caughtUp, remote.dev == self.device {
+                            // Our own dot: already drawn. Give it its id so scrubs judge it right.
+                            _ = self.renderer.confirmEcho(remote)
+                            continue
+                        }
+                        self.renderer.add(PaintDot(remote: remote), id: remote.id)
                         added += 1
                     }
                     if let next = page.next { self.cursor = next }

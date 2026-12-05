@@ -26,16 +26,41 @@ extension PaintDot {
 
 /// Draws paint as flat discs, merged into chunked meshes so 20k dots stay cheap.
 /// Everything hangs off `roomNode`, whose transform is F: move F and all paint follows.
+/// Scrubs wear dots down: drawn at opacity 1 - wear, gone at wear >= 1.
 final class DotRenderer {
     let roomNode = SCNNode()
 
+    private struct Entry {
+        var dot: PaintDot
+        var id: Int?
+        var wear: Float = 0
+    }
+
     private final class Chunk {
-        var dots: [PaintDot] = []
+        var dots: [Entry] = []
         let node = SCNNode()
         var dirty = false
+        var dead = false
+    }
+
+    private struct Ref {
+        let chunk: Chunk
+        let index: Int
+    }
+
+    /// A dot's position to the millimetre, to match our own dots with their echo from the server.
+    private struct EchoKey: Hashable {
+        let x, y, z: Int
+        init(_ x: Double, _ y: Double, _ z: Double) {
+            self.x = Int((x * 1000).rounded()); self.y = Int((y * 1000).rounded()); self.z = Int((z * 1000).rounded())
+        }
     }
 
     private var chunks: [Chunk] = []
+    private var dotCells: [SIMD3<Int32>: [Ref]] = [:]
+    private var scrubCells: [SIMD3<Int32>: [Scrub]] = [:]
+    private var maxScrubRadius: Float = 0
+    private var unconfirmed: [EchoKey: Ref] = [:]
     private let chunkSize = 400
     private let maxDrawn = 20_000
     private let segments = 10
@@ -44,50 +69,116 @@ final class DotRenderer {
         m.lightingModel = .constant
         m.diffuse.contents = UIColor.white
         m.isDoubleSided = true
+        // Vertex alpha fades scrubbed dots. Colours are premultiplied below.
+        m.blendMode = .alpha
+        m.transparencyMode = .aOne
+        m.writesToDepthBuffer = false
         return m
     }()
 
-    func add(_ dot: PaintDot) {
+    /// A dot from the server. Scrubs we already know wear it as it arrives.
+    func add(_ dot: PaintDot, id: Int?) {
+        var entry = Entry(dot: dot, id: id)
+        for cell in ScrubRule.cells(around: dot.p, reach: maxScrubRadius) {
+            for scrub in scrubCells[cell] ?? [] {
+                entry.wear += ScrubRule.wear(dot: dot.p, id: id, scrub: scrub)
+            }
+        }
+        _ = append(entry)
+    }
+
+    /// A dot sprayed on this phone. Fresh, so earlier scrubs don't touch it; it gets its id from its echo.
+    func addLocal(_ dot: PaintDot) {
+        let ref = append(Entry(dot: dot, id: nil))
+        let w = dot.wire
+        unconfirmed[EchoKey(w.x, w.y, w.z)] = ref
+    }
+
+    /// Our own dot came back from the server: give the local copy its id. False if it isn't one we drew.
+    func confirmEcho(_ remote: RemoteDot) -> Bool {
+        guard let ref = unconfirmed.removeValue(forKey: EchoKey(remote.x, remote.y, remote.z)) else { return false }
+        if !ref.chunk.dead { ref.chunk.dots[ref.index].id = remote.id }
+        return true
+    }
+
+    /// Wear every dot this scrub reaches, and remember it for dots that arrive later.
+    func apply(_ scrub: Scrub) {
+        let r = scrub.radius
+        guard r > 0 else { return }
+        scrubCells[ScrubRule.cellOf(scrub.p), default: []].append(scrub)
+        maxScrubRadius = max(maxScrubRadius, r)
+        for cell in ScrubRule.cells(around: scrub.p, reach: r) {
+            for ref in dotCells[cell] ?? [] where !ref.chunk.dead {
+                let entry = ref.chunk.dots[ref.index]
+                guard entry.wear < 1 else { continue }
+                let w = ScrubRule.wear(dot: entry.dot.p, id: entry.id, scrub: scrub)
+                if w > 0 {
+                    ref.chunk.dots[ref.index].wear += w
+                    ref.chunk.dirty = true
+                }
+            }
+        }
+    }
+
+    private func append(_ entry: Entry) -> Ref {
         if chunks.last.map({ $0.dots.count >= chunkSize }) ?? true {
             let chunk = Chunk()
             roomNode.addChildNode(chunk.node)
             chunks.append(chunk)
             while chunks.count * chunkSize > maxDrawn {
-                chunks.removeFirst().node.removeFromParentNode()
+                retire(chunks.removeFirst())
             }
         }
-        chunks[chunks.count - 1].dots.append(dot)
-        chunks[chunks.count - 1].dirty = true
+        let chunk = chunks[chunks.count - 1]
+        chunk.dots.append(entry)
+        chunk.dirty = true
+        let ref = Ref(chunk: chunk, index: chunk.dots.count - 1)
+        dotCells[ScrubRule.cellOf(entry.dot.p), default: []].append(ref)
+        return ref
     }
 
-    /// Rebuild the meshes that changed. Call after a batch of adds.
+    private func retire(_ chunk: Chunk) {
+        chunk.dead = true
+        chunk.node.removeFromParentNode()
+        for cell in Set(chunk.dots.map { ScrubRule.cellOf($0.dot.p) }) {
+            dotCells[cell]?.removeAll { $0.chunk === chunk }
+            if dotCells[cell]?.isEmpty == true { dotCells[cell] = nil }
+        }
+    }
+
+    /// Rebuild the meshes that changed. Call after a batch of adds or scrubs.
     func flush() {
         for chunk in chunks where chunk.dirty {
-            chunk.node.geometry = geometry(for: chunk.dots)
+            let visible = chunk.dots.filter { $0.wear < 1 }
+            chunk.node.geometry = visible.isEmpty ? nil : geometry(for: visible)
             chunk.dirty = false
         }
     }
 
-    private func geometry(for dots: [PaintDot]) -> SCNGeometry {
+    private func geometry(for entries: [Entry]) -> SCNGeometry {
         let perDot = segments + 1
         var positions: [SIMD3<Float>] = []
         var normals: [SIMD3<Float>] = []
         var colors: [SIMD4<Float>] = []
         var indices: [UInt32] = []
-        positions.reserveCapacity(dots.count * perDot)
-        normals.reserveCapacity(dots.count * perDot)
-        colors.reserveCapacity(dots.count * perDot)
-        indices.reserveCapacity(dots.count * segments * 3)
+        positions.reserveCapacity(entries.count * perDot)
+        normals.reserveCapacity(entries.count * perDot)
+        colors.reserveCapacity(entries.count * perDot)
+        indices.reserveCapacity(entries.count * segments * 3)
 
-        for (i, dot) in dots.enumerated() {
+        for (i, entry) in entries.enumerated() {
+            let dot = entry.dot
             let n = dot.n
             let helper: SIMD3<Float> = abs(n.y) < 0.9 ? SIMD3(0, 1, 0) : SIMD3(1, 0, 0)
             let t = simd_normalize(simd_cross(n, helper))
             let b = simd_cross(n, t)
             // Lift off the surface, a little more for each newer dot, so overlaps don't flicker.
             let centre = dot.p + n * (0.002 + Float(i % 16) * 0.0002)
-            let rim = dot.color.linear
-            let core = simd_mix(rim, SIMD4<Float>(1, 1, 1, 1), SIMD4(repeating: 0.3))
+            let alpha = max(0, 1 - entry.wear)
+            let fullRim = dot.color.linear
+            let fullCore = simd_mix(fullRim, SIMD4<Float>(1, 1, 1, 1), SIMD4(repeating: 0.3))
+            let rim = SIMD4(SIMD3(fullRim.x, fullRim.y, fullRim.z) * alpha, alpha)
+            let core = SIMD4(SIMD3(fullCore.x, fullCore.y, fullCore.z) * alpha, alpha)
             let base = UInt32(positions.count)
 
             positions.append(centre); normals.append(n); colors.append(core)

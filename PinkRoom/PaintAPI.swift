@@ -69,6 +69,54 @@ struct PaintAPI {
         return try JSONDecoder().decode(PaintPage.self, from: data)
     }
 
+    private struct ScrubPost: Encodable {
+        let device: String
+        let scrubs: [WireScrub]
+    }
+
+    func postScrubs(device: String, scrubs: [WireScrub]) async throws {
+        try await post("scrub", ScrubPost(device: device, scrubs: scrubs))
+    }
+
+    func getScrubs(since: Int) async throws -> ScrubPage {
+        var comps = URLComponents(url: Self.room.appendingPathComponent("scrubs"), resolvingAgainstBaseURL: false)!
+        comps.queryItems = [URLQueryItem(name: "since", value: String(since))]
+        let (data, response) = try await session.data(from: comps.url!)
+        try check(response)
+        return try JSONDecoder().decode(ScrubPage.self, from: data)
+    }
+
+    func getFinds() async throws -> FindsPage {
+        let (data, response) = try await session.data(from: Self.room.appendingPathComponent("finds"))
+        try check(response)
+        return try JSONDecoder().decode(FindsPage.self, from: data)
+    }
+
+    private struct ClaimPost: Encodable {
+        let device: String
+        let who: String?
+        let x, y, z: Double
+    }
+
+    private struct ClaimTaken: Decodable {
+        let foundBy: String?
+    }
+
+    /// Claim a find. `at` is the camera position in F: the server checks you're really there.
+    func claimFind(ref: String, device: String, who: String?, at p: SIMD3<Float>) async -> ClaimResult {
+        var request = URLRequest(url: Self.room.appendingPathComponent("finds").appendingPathComponent(ref).appendingPathComponent("claim"))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONEncoder().encode(ClaimPost(device: device, who: who, x: rounded(p.x), y: rounded(p.y), z: rounded(p.z)))
+        guard let (data, response) = try? await session.data(for: request) else { return .failed }
+        switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
+        case 200..<300: return .found
+        case 409: return .taken(by: (try? JSONDecoder().decode(ClaimTaken.self, from: data))?.foundBy)
+        case 403: return .tooFar
+        default: return .failed
+        }
+    }
+
     func postScan(device: String, points: [[Double]], planes: [ScanPlane]) async throws {
         try await post("scan", ScanPost(
             device: device,

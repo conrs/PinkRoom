@@ -21,7 +21,7 @@ struct ContentView: View {
 
             if paint.locked {
                 ZStack {
-                    if let stencil = paint.stencil {
+                    if paint.tool == .spray, let stencil = paint.stencil {
                         Image(uiImage: stencil.mask)
                             .resizable()
                             .interpolation(.none)
@@ -40,7 +40,7 @@ struct ContentView: View {
                     ToastView(text: toast)
                         .padding(.top, 14)
                         .transition(.move(edge: .top).combined(with: .opacity))
-                } else if let hint = paint.trackingHint, paint.locked {
+                } else if let hint = paint.scrubHint ?? paint.trackingHint, paint.locked {
                     Text(hint)
                         .font(Theme.body(14, .semibold))
                         .foregroundStyle(.white)
@@ -80,11 +80,24 @@ struct ContentView: View {
 
     private var topBar: some View {
         HStack(alignment: .top) {
-            Text("Unofficial")
-                .font(Theme.body(12, .bold))
-                .foregroundStyle(Theme.ink)
-                .padding(.horizontal, 10).padding(.vertical, 5)
-                .background(Theme.primary, in: Capsule())
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Unofficial")
+                    .font(Theme.body(12, .bold))
+                    .foregroundStyle(Theme.ink)
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(Theme.primary, in: Capsule())
+                if paint.findsTotal > 0 {
+                    Label("Finds \(paint.findsFound)/\(paint.findsTotal)", systemImage: "sparkles")
+                        .font(Theme.body(13, .bold))
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.primary)
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(Theme.ink.opacity(0.72), in: Capsule())
+                        .contentTransition(.numericText())
+                        .animation(.snappy, value: paint.findsFound)
+                        .accessibilityLabel("\(paint.findsFound) of \(paint.findsTotal) finds found")
+                }
+            }
             Spacer()
             VStack(alignment: .trailing, spacing: 8) {
                 HStack(spacing: 6) {
@@ -176,8 +189,9 @@ struct ContentView: View {
                 stencilStrip
             }
 
-            SprayButton(label: paint.stencil == nil ? "Spray" : "Stamp", pressing: pressing, enabled: paint.locked)
-                .gesture(
+            ZStack {
+                SprayButton(label: buttonLabel, pressing: pressing, enabled: paint.locked)
+                    .gesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { _ in
                             if !pressing {
@@ -189,8 +203,65 @@ struct ContentView: View {
                             pressing = false
                             paint.buttonDown = false
                         }
-                )
+                    )
+                toolToggle
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
         }
+    }
+
+    private var buttonLabel: String {
+        if paint.tool == .scrub { return "Scrub" }
+        return paint.stencil == nil ? "Spray" : "Stamp"
+    }
+
+    /// Spray or Scrub, next to the big button.
+    private var toolToggle: some View {
+        VStack(spacing: 6) {
+            toolButton(.spray, "Spray") {
+                Image(systemName: "paintbrush.pointed.fill")
+                    .font(.system(size: 19, weight: .bold))
+            }
+            toolButton(.scrub, "Scrub") {
+                SpongeIcon()
+                    .fill(style: FillStyle(eoFill: true))
+                    .frame(width: 26, height: 22)
+            }
+        }
+        .padding(5)
+        .background(Theme.ink.opacity(0.72), in: Capsule())
+        .animation(.spring(duration: 0.25), value: paint.tool)
+    }
+
+    private func toolButton<Icon: View>(_ tool: PaintSession.Tool, _ name: String, @ViewBuilder icon: () -> Icon) -> some View {
+        let picked = paint.tool == tool
+        return Button {
+            paint.tool = tool
+            UISelectionFeedbackGenerator().selectionChanged()
+        } label: {
+            icon()
+                .foregroundStyle(picked ? Theme.ink : Theme.primary)
+                .frame(width: 46, height: 46)
+                .background(Theme.primary.opacity(picked ? 1 : 0), in: Circle())
+        }
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(picked ? .isSelected : [])
+    }
+}
+
+/// A kitchen sponge: a rounded block with a few holes. Fill with eoFill so the holes show.
+private struct SpongeIcon: Shape {
+    func path(in rect: CGRect) -> Path {
+        let w = rect.width, h = rect.height
+        var path = Path(roundedRect: rect.insetBy(dx: 0, dy: h * 0.12), cornerRadius: w * 0.2)
+        let holes: [(x: CGFloat, y: CGFloat, r: CGFloat)] = [
+            (0.28, 0.38, 0.09), (0.6, 0.33, 0.065), (0.48, 0.64, 0.1), (0.78, 0.62, 0.06),
+        ]
+        for hole in holes {
+            let r = hole.r * w
+            path.addEllipse(in: CGRect(x: rect.minX + hole.x * w - r, y: rect.minY + hole.y * h - r, width: 2 * r, height: 2 * r))
+        }
+        return path
     }
 }
 
@@ -215,7 +286,7 @@ private struct SprayButton: View {
         .scaleEffect(pressing ? 0.9 : 1)
         .opacity(enabled ? 1 : 0.55)
         .animation(.spring(duration: 0.2), value: pressing)
-        .accessibilityLabel(label == "Spray" ? "Hold to spray" : "Stamp the logo")
+        .accessibilityLabel(label == "Stamp" ? "Stamp the logo" : "Hold to \(label.lowercased())")
         .accessibilityAddTraits(.isButton)
     }
 }

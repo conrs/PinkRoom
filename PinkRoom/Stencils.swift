@@ -23,7 +23,6 @@ struct Stencil: Identifiable, Equatable {
 final class StencilStore: ObservableObject {
     @Published private(set) var stencils: [Stencil] = []
     private var started = false
-    private var svg: SVGRasterizer?
 
     private struct Entry: Decodable {
         let domain: String
@@ -49,7 +48,7 @@ final class StencilStore: ObservableObject {
         }
         log.notice("stencil list: \(entries.count) entries")
         for entry in entries {
-            guard let url = URL(string: entry.logo), let image = await image(at: url) else {
+            guard let url = URL(string: entry.logo), let image = await LogoLoader.shared.image(at: url) else {
                 log.notice("\(entry.domain): no image")
                 continue
             }
@@ -62,15 +61,33 @@ final class StencilStore: ObservableObject {
         }
     }
 
-    private func image(at url: URL) async -> UIImage? {
+}
+
+/// Fetches logo images, PNG or SVG, one SVG at a time through a single hidden WKWebView. Cached by URL.
+@MainActor
+final class LogoLoader {
+    static let shared = LogoLoader()
+    private var cache: [URL: UIImage] = [:]
+    private var svg: SVGRasterizer?
+    private var rendering = false
+
+    func image(at url: URL) async -> UIImage? {
+        if let cached = cache[url] { return cached }
         guard let (data, response) = try? await URLSession.shared.data(from: url) else { return nil }
         let type = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Type") ?? ""
-        if type.contains("svg") {
-            // UIImage can't decode SVG: let WebKit draw it.
+        var image: UIImage?
+        if type.contains("svg") || url.pathExtension.lowercased() == "svg" {
+            // UIImage can't decode SVG: let WebKit draw it. The rasterizer handles one at a time.
+            while rendering { try? await Task.sleep(for: .milliseconds(50)) }
+            rendering = true
+            defer { rendering = false }
             if svg == nil { svg = SVGRasterizer() }
-            return await svg?.render(data)
+            image = await svg?.render(data)
+        } else {
+            image = UIImage(data: data)
         }
-        return UIImage(data: data)
+        if let image { cache[url] = image }
+        return image
     }
 }
 
