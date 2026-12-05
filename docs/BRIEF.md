@@ -103,3 +103,17 @@ Matt opens a room from an event's URL (a Luma page, say). The server reads the p
 All 7 Draki stencils are live at `GET /v1/rooms/draki-pink-hackathon/stencils`. Most come back as `image/svg+xml` even though the URL ends in `.png`. `UIImage(data:)` can't decode SVG, so check the Content-Type:
 - `image/png` or `image/jpeg`: decode as usual.
 - `image/svg+xml`: load it into an offscreen `WKWebView` (about 512×512, transparent background), then `takeSnapshot(with:)` gives you a UIImage. Rasterize once per logo and cache it. Then build the 48×48 alpha grid from that snapshot.
+
+## Scrub mode (erase graffiti)
+
+A **Spray / Scrub** toggle next to the spray button (sponge icon for Scrub). Scrubbing fades paint the more you rub, including logo stencils.
+
+**When a scrub counts:** while the button is held in Scrub mode, every 100 ms raycast from the screen centre:
+- The hit must be **within 0.45 m of the camera**. Otherwise show "Get closer" and send nothing.
+- The phone must have **moved at least 1.5 cm** since the last sample, so it's a real scrubbing motion.
+- Then queue a scrub `{x, y, z, r: 0.12, amount: 0.12}` at the hit point, in frame F like paint, and play a light haptic tick.
+- Every 300 ms, `POST /v1/rooms/<slug>/scrub` with `{device, scrubs: [...]}`, up to 60 per call.
+
+**Reading scrubs:** poll `GET /v1/rooms/<slug>/scrubs?since=<id>` every second. It returns `{scrubs: [{id, x, y, z, r, amount, upto}], next}`, up to 5000 per page.
+
+**The wear rule (the same on the big screen, apply it exactly):** for each dot d and each scrub s with `d.id <= s.upto`, add `s.amount * max(0, 1 - distance(d, s) / s.r)` to the dot's wear. Draw the dot at opacity `1 - wear`; at `wear >= 1` it's gone. `upto` is the newest paint id when the scrub arrived, so paint sprayed later over a scrubbed spot is fresh. Apply each scrub to the dots you already have, and apply known scrubs to dots that arrive later. A spatial hash of 25 cm cells keeps this fast.
