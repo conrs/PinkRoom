@@ -97,3 +97,9 @@ Each room has a list of brands (its sponsors). Context.dev's brand API supplies 
 ## Rooms opened from a link (Context.dev)
 
 Matt opens a room from an event's URL (a Luma page, say). The server reads the page through Context.dev's scrape API and creates an open pink room with the event's title and date, and the sponsors it links to become that room's stencils. The app needs nothing new: the room shows up in `paint-rooms`, and its QR is `https://network.con.rs/<slug>`.
+
+## Stencil logos are often SVG (checked live, Dec 4)
+
+All 7 Draki stencils are live at `GET /v1/rooms/draki-pink-hackathon/stencils`. Most come back as `image/svg+xml` even though the URL ends in `.png`. `UIImage(data:)` can't decode SVG, so check the Content-Type:
+- `image/png` or `image/jpeg`: decode as usual.
+- `image/svg+xml`: load it into an offscreen `WKWebView` (about 512×512, transparent background), then `takeSnapshot(with:)` gives you a UIImage. Rasterize once per logo and cache it. Then build the 48×48 alpha grid from that snapshot.
