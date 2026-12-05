@@ -130,3 +130,23 @@ Once the phones have scanned about 20 m² of surfaces, the server hides gems on 
   - 403: "Get closer"
 - **Counter:** a small "Finds 3/8" in the corner, from `found`/`total`.
 - **The big screen** shows unfound finds as a faint "?" and found ones with the finder's name, so the room can see where to look.
+
+## Room colours (optional)
+
+The big screen can paint the scanned room in its real colours, so a grey concrete pillar looks grey and a wood table looks brown. The server takes optional colours, and older builds that don't send them keep working.
+
+**Points.** Each scan point may carry a 4th element, `0xRRGGBB`: `[x, y, z, rgb]`. For each point you send:
+1. Take the point in world space (before converting to F) and project it into the current frame: `frame.camera.projectPoint(worldPoint, orientation: .landscapeRight, viewportSize: CGSize(width: CVPixelBufferGetWidth(img), height: CVPixelBufferGetHeight(img)))`, where `img = frame.capturedImage`. In `.landscapeRight` the captured image is in its native sensor orientation.
+2. Skip the point if it lands outside the image.
+3. Sample `capturedImage`, which is YCbCr 4:2:0 bi-planar: plane 0 is Y at full resolution, and plane 1 is interleaved CbCr at half resolution. Lock the base address and read
+   - `Y = plane0[y * bpr0 + x]`
+   - `Cb = plane1[(y/2) * bpr1 + (x/2)*2]`, `Cr = plane1[(y/2) * bpr1 + (x/2)*2 + 1]`
+4. Convert with BT.601 full range:
+   - `R = Y + 1.402 * (Cr - 128)`
+   - `G = Y - 0.344136 * (Cb - 128) - 0.714136 * (Cr - 128)`
+   - `B = Y + 1.772 * (Cb - 128)`
+   - Clamp each to 0…255, then `rgb = R << 16 | G << 8 | B`.
+
+**Planes.** Each plane may carry `color: 0xRRGGBB`. To get it, take about 16 points spread over the plane's extent (`planeAnchor.planeExtent` or its geometry vertices, transformed by `anchor.transform`), project and sample them as above, and average the samples that land inside the image. Send it with the plane. If none are visible, leave `color` out; the server keeps the last colour it had.
+
+Cost: one pixel lookup per point, at most 300 a second. Do it on the same background queue as the scan POST.
