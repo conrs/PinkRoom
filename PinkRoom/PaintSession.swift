@@ -1,0 +1,425 @@
+import ARKit
+import SceneKit
+import SwiftUI
+import UIKit
+
+/// Runs the AR session, the spray can, and the sync with the big screen.
+/// Everything here runs on the main thread (ARSession's delegate queue defaults to main).
+final class PaintSession: NSObject, ObservableObject, ARSessionDelegate {
+    @Published private(set) var locked = false
+    @Published private(set) var solo = false
+    @Published private(set) var dotCount = 0
+    @Published private(set) var offline = false
+    @Published private(set) var toast: String?
+    @Published private(set) var trackingHint: String?
+    @Published var color: Pink = .draki
+    /// A logo is picked: the spray button stamps it once per press instead of spraying.
+    @Published var stencil: Stencil?
+    @Published var name: String {
+        didSet { UserDefaults.standard.set(name, forKey: "who") }
+    }
+
+    /// The spray button is held.
+    var buttonDown = false {
+        didSet {
+            if buttonDown, !oldValue, stencil != nil { stampStencil() }
+            updateSpray()
+        }
+    }
+    /// A finger is painting directly on the camera view.
+    var touchPoint: CGPoint? { didSet { updateSpray() } }
+
+    let device: String
+    private let api = PaintAPI()
+    private let renderer = DotRenderer()
+    private weak var view: ARSCNView?
+    private var room: RoomFrame?
+
+    private var pending: [WireDot] = []
+    private var sending = false
+    private var polling = false
+    private var scanning = false
+    private var caughtUp = false
+    private var cursor = 0
+    private var sendBackoffUntil = Date.distantPast
+    private var scanPausedUntil = Date.distantPast
+    private var dirtyPlanes: [UUID: ARPlaneAnchor] = [:]
+    private var dirtyMeshes: [UUID: ARMeshAnchor] = [:]
+
+    private var timers: [Timer] = []
+    private var sprayTimer: Timer?
+    private var toastTask: Task<Void, Never>?
+    private let haptic = UIImpactFeedbackGenerator(style: .soft)
+
+    override init() {
+        let defaults = UserDefaults.standard
+        if let saved = defaults.string(forKey: "device") {
+            device = saved
+        } else {
+            device = UUID().uuidString.lowercased()
+            defaults.set(device, forKey: "device")
+        }
+        name = defaults.string(forKey: "who") ?? ""
+        super.init()
+    }
+
+    // MARK: Setup
+
+    func attach(_ view: ARSCNView) {
+        self.view = view
+        view.automaticallyUpdatesLighting = false
+        view.rendersContinuously = true
+        renderer.roomNode.isHidden = true
+        view.scene.rootNode.addChildNode(renderer.roomNode)
+        view.session.delegate = self
+        run()
+        startTimers()
+    }
+
+    private func run() {
+        guard let view, ARWorldTrackingConfiguration.isSupported else { return }
+        let config = ARWorldTrackingConfiguration()
+        config.planeDetection = [.horizontal, .vertical]
+        if let image = AnchorImage.cgImage() {
+            let reference = ARReferenceImage(image, orientation: .up, physicalWidth: CGFloat(AnchorImage.widthMeters))
+            reference.name = "anchor"
+            config.detectionImages = [reference]
+            config.maximumNumberOfTrackedImages = 1
+            // The QR shows on a laptop or the projector, so its real size is unknown:
+            // ARKit starts from widthMeters and refines the scale (and the anchor's position) as it looks.
+            config.automaticImageScaleEstimationEnabled = true
+        }
+        if ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh) {
+            config.sceneReconstruction = .mesh
+        }
+        view.session.run(config)
+    }
+
+    private func startTimers() {
+        guard timers.isEmpty else { return }
+        timers = [
+            every(0.5) { [weak self] in self?.sendTick() },
+            every(1.0) { [weak self] in self?.pollTick() },
+            every(1.0) { [weak self] in self?.scanTick() },
+        ]
+        pollTick()
+    }
+
+    /// Timers in .common mode keep firing while a finger is down.
+    private func every(_ interval: TimeInterval, _ block: @escaping () -> Void) -> Timer {
+        let timer = Timer(timeInterval: interval, repeats: true) { _ in block() }
+        RunLoop.main.add(timer, forMode: .common)
+        return timer
+    }
+
+    /// No QR in sight: paint in this phone's own space. Still POSTs, so the big screen fills.
+    func paintSolo() {
+        guard room == nil else { return }
+        solo = true
+        apply(.identity, announce: "Painting solo. Find the QR to join everyone.")
+    }
+
+    // MARK: Anchor
+
+    func session(_ session: ARSession, didAdd anchors: [ARAnchor]) { handle(anchors, added: true) }
+    func session(_ session: ARSession, didUpdate anchors: [ARAnchor]) { handle(anchors, added: false) }
+
+    private func handle(_ anchors: [ARAnchor], added: Bool) {
+        for anchor in anchors {
+            switch anchor {
+            case let image as ARImageAnchor:
+                if added || image.isTracked { anchorSeen(image.transform) }
+            case let plane as ARPlaneAnchor:
+                dirtyPlanes[plane.identifier] = plane
+            case let mesh as ARMeshAnchor:
+                dirtyMeshes[mesh.identifier] = mesh
+            default:
+                break
+            }
+        }
+    }
+
+    private func anchorSeen(_ transform: simd_float4x4) {
+        let frame = RoomFrame(anchorTransform: transform)
+        if solo {
+            solo = false
+            apply(frame, announce: "Found the QR. You're in the shared room.")
+        } else if let room {
+            if !room.isClose(to: frame) { apply(frame, announce: nil) }
+        } else {
+            apply(frame, announce: "Locked on. Spray away.")
+        }
+    }
+
+    private func apply(_ frame: RoomFrame, announce: String?) {
+        room = frame
+        renderer.roomNode.simdTransform = frame.matrix
+        renderer.roomNode.isHidden = false
+        if let announce {
+            locked = true
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            show(announce)
+            updateSpray()
+        }
+    }
+
+    func session(_ session: ARSession, cameraDidChangeTrackingState camera: ARCamera) {
+        switch camera.trackingState {
+        case .normal: trackingHint = nil
+        case .notAvailable: trackingHint = "Camera starting"
+        case .limited(.excessiveMotion): trackingHint = "Slow down a little"
+        case .limited(.insufficientFeatures): trackingHint = "Point at something with more detail"
+        case .limited(.relocalizing): trackingHint = "Finding your place again"
+        case .limited: trackingHint = "Move your phone around slowly"
+        }
+    }
+
+    func sessionInterruptionEnded(_ session: ARSession) {
+        show("Back. Point at the QR if your paint drifted.")
+    }
+
+    // MARK: Spray
+
+    private func updateSpray() {
+        let on = room != nil && ((buttonDown && stencil == nil) || touchPoint != nil)
+        if on, sprayTimer == nil {
+            haptic.prepare()
+            sprayTimer = every(1.0 / 20) { [weak self] in self?.sprayTick() }
+            sprayTick()
+        } else if !on {
+            sprayTimer?.invalidate()
+            sprayTimer = nil
+        }
+    }
+
+    private func sprayTick() {
+        guard let view, let room, let camera = view.session.currentFrame?.camera else { return }
+        if case .notAvailable = camera.trackingState { return }
+        let base = touchPoint ?? CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+        let cameraPosition = SIMD3(camera.transform.columns.3.x, camera.transform.columns.3.y, camera.transform.columns.3.z)
+        var hits = 0
+        for _ in 0..<3 {
+            let angle = CGFloat.random(in: 0..<(2 * .pi))
+            let spread = 20 * sqrt(CGFloat.random(in: 0...1))
+            let point = CGPoint(x: base.x + cos(angle) * spread, y: base.y + sin(angle) * spread)
+            guard let result = raycast(view, point) else { continue }
+            let t = result.worldTransform
+            let p = SIMD3(t.columns.3.x, t.columns.3.y, t.columns.3.z)
+            guard simd_distance(p, cameraPosition) < 8 else { continue }
+            var n = simd_normalize(SIMD3(t.columns.1.x, t.columns.1.y, t.columns.1.z))
+            if simd_dot(n, cameraPosition - p) < 0 { n = -n }
+            let dot = PaintDot(
+                p: room.toRoom(point: p),
+                n: simd_normalize(room.toRoom(direction: n)),
+                r: Float.random(in: 0.015...0.03),
+                color: color
+            )
+            renderer.add(dot)
+            pending.append(dot.wire)
+            hits += 1
+        }
+        if hits > 0 {
+            renderer.flush()
+            dotCount += hits
+            haptic.impactOccurred(intensity: 0.4)
+        }
+    }
+
+    /// Sprays the picked logo, about 40 cm across, on the surface at the screen centre.
+    private func stampStencil() {
+        guard let view, let room, let stencil, let camera = view.session.currentFrame?.camera else { return }
+        let centre = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+        guard let hit = raycast(view, centre) else {
+            show("Point at a wall or table first")
+            return
+        }
+        let t = hit.worldTransform
+        let p = SIMD3(t.columns.3.x, t.columns.3.y, t.columns.3.z)
+        let cameraPosition = SIMD3(camera.transform.columns.3.x, camera.transform.columns.3.y, camera.transform.columns.3.z)
+        var n = simd_normalize(SIMD3(t.columns.1.x, t.columns.1.y, t.columns.1.z))
+        if simd_dot(n, cameraPosition - p) < 0 { n = -n }
+
+        // The logo's top: world up on a wall; away from the phone on a floor or table.
+        var up: SIMD3<Float>
+        if abs(n.y) < 0.7 {
+            let worldUp = SIMD3<Float>(0, 1, 0)
+            up = worldUp - n * simd_dot(worldUp, n)
+        } else {
+            let away = p - cameraPosition
+            up = away - n * simd_dot(away, n)
+            if simd_length(up) < 1e-3 {
+                let forward = -SIMD3(camera.transform.columns.2.x, camera.transform.columns.2.y, camera.transform.columns.2.z)
+                up = forward - n * simd_dot(forward, n)
+            }
+        }
+        guard simd_length(up) > 1e-4 else { return }
+        up = simd_normalize(up)
+        let right = simd_normalize(simd_cross(up, n))
+
+        let cell = 0.40 / Float(max(stencil.cols, stencil.rows))
+        let nRoom = simd_normalize(room.toRoom(direction: n))
+        let halfW = Float(stencil.cols - 1) / 2, halfH = Float(stencil.rows - 1) / 2
+        var count = 0
+        for r in 0..<stencil.rows {
+            for c in 0..<stencil.cols where stencil.cells[r * stencil.cols + c] {
+                let world = p + right * ((Float(c) - halfW) * cell) + up * ((halfH - Float(r)) * cell)
+                let dot = PaintDot(p: room.toRoom(point: world), n: nRoom, r: 0.006, color: color)
+                renderer.add(dot)
+                pending.append(dot.wire)
+                count += 1
+            }
+        }
+        renderer.flush()
+        dotCount += count
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+
+    private func raycast(_ view: ARSCNView, _ point: CGPoint) -> ARRaycastResult? {
+        for target in [ARRaycastQuery.Target.existingPlaneGeometry, .estimatedPlane] {
+            if let query = view.raycastQuery(from: point, allowing: target, alignment: .any),
+               let hit = view.session.raycast(query).first {
+                return hit
+            }
+        }
+        return nil
+    }
+
+    // MARK: Sync
+
+    private func sendTick() {
+        // Wait for the first catch-up, so our own old dots aren't skipped as echoes.
+        guard caughtUp, !sending, !pending.isEmpty, Date() >= sendBackoffUntil else { return }
+        let batch = Array(pending.prefix(300))
+        pending.removeFirst(batch.count)
+        sending = true
+        let who = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        Task { @MainActor in
+            defer { self.sending = false }
+            do {
+                try await self.api.postPaint(who: who.isEmpty ? nil : String(who.prefix(40)), device: self.device, dots: batch)
+                self.offline = false
+            } catch APIError.status(400) {
+                // Bad dots: drop them rather than retry forever.
+            } catch {
+                self.pending.insert(contentsOf: batch, at: 0)
+                self.sendBackoffUntil = Date().addingTimeInterval(2)
+                if case APIError.status(429) = error {} else { self.offline = true }
+            }
+        }
+    }
+
+    private func pollTick() {
+        guard !polling else { return }
+        polling = true
+        Task { @MainActor in
+            defer { self.polling = false }
+            do {
+                var added = 0
+                var more = true
+                while more {
+                    let page = try await self.api.getPaint(since: self.cursor)
+                    for remote in page.dots where !self.caughtUp || remote.dev != self.device {
+                        self.renderer.add(PaintDot(remote: remote))
+                        added += 1
+                    }
+                    if let next = page.next { self.cursor = next }
+                    more = page.dots.count >= PaintAPI.pageSize && page.next != nil
+                }
+                if added > 0 {
+                    self.renderer.flush()
+                    self.dotCount += added
+                }
+                self.caughtUp = true
+                self.offline = false
+            } catch {
+                self.offline = true
+            }
+        }
+    }
+
+    /// Tell the big screen what the room looks like: feature points, mesh vertices and plane outlines, in F.
+    private func scanTick() {
+        guard let room, !solo, !scanning, Date() >= scanPausedUntil,
+              let frame = view?.session.currentFrame else { return }
+
+        var points: [SIMD3<Float>] = sample(frame.rawFeaturePoints?.points ?? [], max: 300)
+        if !dirtyMeshes.isEmpty {
+            let meshes = Array(dirtyMeshes.values.prefix(10))
+            for mesh in meshes { dirtyMeshes[mesh.identifier] = nil }
+            let each = max(1, 200 / meshes.count)
+            for mesh in meshes { points += vertices(of: mesh, max: each) }
+        }
+        let wirePoints = points.prefix(500).map { p -> [Double] in
+            let r = room.toRoom(point: p)
+            return [rounded(r.x), rounded(r.y), rounded(r.z)]
+        }
+
+        let planes = Array(dirtyPlanes.values.prefix(20))
+        for plane in planes { dirtyPlanes[plane.identifier] = nil }
+        let wirePlanes: [ScanPlane] = planes.compactMap { plane in
+            let outline = sample(plane.geometry.boundaryVertices, max: 64)
+            guard outline.count >= 3 else { return nil }
+            return ScanPlane(
+                id: plane.identifier.uuidString,
+                kind: plane.alignment == .horizontal ? "horizontal" : "vertical",
+                poly: outline.map { v in
+                    let world = plane.transform * SIMD4(v, 1)
+                    let r = room.toRoom(point: SIMD3(world.x, world.y, world.z))
+                    return [rounded(r.x), rounded(r.y), rounded(r.z)]
+                }
+            )
+        }
+
+        guard !wirePoints.isEmpty || !wirePlanes.isEmpty else { return }
+        scanning = true
+        Task { @MainActor in
+            defer { self.scanning = false }
+            do {
+                try await self.api.postScan(device: self.device, points: Array(wirePoints), planes: wirePlanes)
+            } catch {
+                // Planes go back in the queue unless a newer outline already replaced them.
+                for plane in planes where self.dirtyPlanes[plane.identifier] == nil {
+                    self.dirtyPlanes[plane.identifier] = plane
+                }
+                if case APIError.status(404) = error {
+                    self.scanPausedUntil = Date().addingTimeInterval(30) // not deployed yet
+                } else {
+                    self.scanPausedUntil = Date().addingTimeInterval(2)
+                }
+            }
+        }
+    }
+
+    private func vertices(of mesh: ARMeshAnchor, max: Int) -> [SIMD3<Float>] {
+        let source = mesh.geometry.vertices
+        guard source.count > 0, source.format == .float3 else { return [] }
+        let step = Swift.max(1, source.count / max)
+        let raw = source.buffer.contents()
+        var out: [SIMD3<Float>] = []
+        for i in stride(from: 0, to: source.count, by: step) {
+            let v = raw.advanced(by: source.offset + source.stride * i).assumingMemoryBound(to: Float.self)
+            let world = mesh.transform * SIMD4(v[0], v[1], v[2], 1)
+            out.append(SIMD3(world.x, world.y, world.z))
+            if out.count >= max { break }
+        }
+        return out
+    }
+
+    private func sample<T>(_ items: [T], max: Int) -> [T] {
+        guard items.count > max else { return items }
+        let step = Double(items.count) / Double(max)
+        return (0..<max).map { items[Int(Double($0) * step)] }
+    }
+
+    // MARK: Toast
+
+    private func show(_ message: String) {
+        toastTask?.cancel()
+        withAnimation(.spring(duration: 0.35)) { toast = message }
+        toastTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2.4))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.3)) { self.toast = nil }
+        }
+    }
+}

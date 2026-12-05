@@ -1,0 +1,373 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXContainerItemProxy section */
+		CBF30505313A46FD9A8A90A4 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B9730C527BE54DA0B718E5B5 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = FF7018845BCB45A093D4B78B;
+			remoteInfo = PinkRoom;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		D4008DCFDD974151B814EA4C /* PinkRoomTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PinkRoomTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		FBE84861C5C14EA5B59849A0 /* PinkRoom.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PinkRoom.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		473C99C0AC8E4A55B49B9172 /* PinkRoom */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = PinkRoom;
+			sourceTree = "<group>";
+		};
+		AFC1B87DB8CF40138186A15E /* PinkRoomTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = PinkRoomTests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		15598A7E04E54855A768671A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		5AD483AA2B224308880474E2 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				FBE84861C5C14EA5B59849A0 /* PinkRoom.app */,
+				D4008DCFDD974151B814EA4C /* PinkRoomTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		E6D488D2F15B4978ADE40E86 = {
+			isa = PBXGroup;
+			children = (
+				473C99C0AC8E4A55B49B9172 /* PinkRoom */,
+				AFC1B87DB8CF40138186A15E /* PinkRoomTests */,
+				5AD483AA2B224308880474E2 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		8DBD96D208DC45B19B09E9C7 /* PinkRoomTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1E001A796B974C24B1A6014F /* Build configuration list for PBXNativeTarget "PinkRoomTests" */;
+			buildPhases = (
+				1FDA01DC7C7C416AB347EEBB /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				9D9D6EFBB2134A1D86EDC8FA /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				AFC1B87DB8CF40138186A15E /* PinkRoomTests */,
+			);
+			name = PinkRoomTests;
+			productName = PinkRoomTests;
+			productReference = D4008DCFDD974151B814EA4C /* PinkRoomTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		FF7018845BCB45A093D4B78B /* PinkRoom */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E81D38995A364B57B04EC2B4 /* Build configuration list for PBXNativeTarget "PinkRoom" */;
+			buildPhases = (
+				55CE1B548BA34F93A5EDE143 /* Sources */,
+				15598A7E04E54855A768671A /* Frameworks */,
+				F161CE86DB9D4A17B37CE387 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				473C99C0AC8E4A55B49B9172 /* PinkRoom */,
+			);
+			name = PinkRoom;
+			productName = PinkRoom;
+			productReference = FBE84861C5C14EA5B59849A0 /* PinkRoom.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		B9730C527BE54DA0B718E5B5 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					8DBD96D208DC45B19B09E9C7 = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = FF7018845BCB45A093D4B78B;
+					};
+					FF7018845BCB45A093D4B78B = {
+						CreatedOnToolsVersion = 16.0;
+					};
+				};
+			};
+			buildConfigurationList = D35D979C4D584F2096105B80 /* Build configuration list for PBXProject "PinkRoom" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = E6D488D2F15B4978ADE40E86;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 5AD483AA2B224308880474E2 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				FF7018845BCB45A093D4B78B /* PinkRoom */,
+				8DBD96D208DC45B19B09E9C7 /* PinkRoomTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		F161CE86DB9D4A17B37CE387 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		1FDA01DC7C7C416AB347EEBB /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		55CE1B548BA34F93A5EDE143 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		9D9D6EFBB2134A1D86EDC8FA /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = FF7018845BCB45A093D4B78B /* PinkRoom */;
+			targetProxy = CBF30505313A46FD9A8A90A4 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		2E9AF823D00C41449107673D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_ASSET_PATHS = "\"PinkRoom/Preview Content\"";
+				DEVELOPMENT_TEAM = 6CAEJ463M3;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Pink the Room";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Pink the Room sprays paint onto what your camera sees.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIStatusBarHidden = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.PinkRoom;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		3E91580B053B4C3EABCC8333 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.PinkRoomTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PinkRoom.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/PinkRoom";
+			};
+			name = Release;
+		};
+		79280A48BA4143C29A7DDA50 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		98C08EC05DC24279B003F3C8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.PinkRoomTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PinkRoom.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/PinkRoom";
+			};
+			name = Debug;
+		};
+		B5D505DB7C4B47E691DAE8C5 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		F574E1596C4A4B27AC3D42B6 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_ASSET_PATHS = "\"PinkRoom/Preview Content\"";
+				DEVELOPMENT_TEAM = 6CAEJ463M3;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Pink the Room";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Pink the Room sprays paint onto what your camera sees.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIStatusBarHidden = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.PinkRoom;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		1E001A796B974C24B1A6014F /* Build configuration list for PBXNativeTarget "PinkRoomTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				98C08EC05DC24279B003F3C8 /* Debug */,
+				3E91580B053B4C3EABCC8333 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D35D979C4D584F2096105B80 /* Build configuration list for PBXProject "PinkRoom" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B5D505DB7C4B47E691DAE8C5 /* Debug */,
+				79280A48BA4143C29A7DDA50 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		E81D38995A364B57B04EC2B4 /* Build configuration list for PBXNativeTarget "PinkRoom" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2E9AF823D00C41449107673D /* Debug */,
+				F574E1596C4A4B27AC3D42B6 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = B9730C527BE54DA0B718E5B5 /* Project object */;
+}

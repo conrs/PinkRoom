@@ -1,0 +1,34 @@
+{
+  "appleProducts" : [
+    {
+      "bundleIdentifier" : "com.example.PinkRoom",
+      "displayName" : "PinkRoom",
+      "id" : "com.example.PinkRoom",
+      "platform" : "iOS"
+    },
+    {
+      "bundleIdentifier" : "com.example.PinkRoomTests",
+      "displayName" : "PinkRoomTests",
+      "id" : "com.example.PinkRoomTests",
+      "platform" : "iOS"
+    }
+  ],
+  "evidence" : [
+
+  ],
+  "insights" : [
+
+  ],
+  "projectName" : "PinkRoom",
+  "releases" : [
+
+  ],
+  "schemaVersion" : 1,
+  "stageProgress" : {
+    "build" : "notStarted",
+    "decide" : "notStarted",
+    "learn" : "notStarted",
+    "setup" : "notStarted",
+    "ship" : "notStarted"
+  }
+}
