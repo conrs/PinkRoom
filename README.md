@@ -14,6 +14,14 @@ Built at the Draki Pink Hackathon, San Francisco, Dec 4 2026. **Unofficial:** ma
 
 ![The big screen](docs/img/projector-room-scan.png)
 
+## See it
+
+- [The phone: Spray, Stencil, Scrub, Find](media/phone-modes.mp4)
+- [The big screen: the room the phones mapped](media/projector-model.mp4)
+- Live: https://network.con.rs/draki-pink-hackathon (scan the QR on the big screen to look around on your phone)
+
+[Thank you to the sponsors](SPONSORS.md)
+
 ## Trailer (Runware video)
 
 The big screen sends a still of the painted 3D room to Runware's video API (Seedance 2.5, 720p, 5 s), and plays the clip full screen at the finale: `https://network.con.rs/network/paint.html?trailer=1`.
