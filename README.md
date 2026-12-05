@@ -14,6 +14,25 @@ Built at the Draki Pink Hackathon, San Francisco, Dec 4 2026. **Unofficial:** ma
 
 ![The big screen](docs/img/projector-room-scan.png)
 
+## Using the app
+
+1. **Lock on:** point the phone at the pink QR, about a metre away. (Can't find it? "Paint solo" still sends paint to the big screen.)
+2. **Spray:** hold the big button to spray at the crosshair, or paint with a finger. Pick from four pinks.
+3. **Stencil:** pick a sponsor's logo from the strip, then press once to stamp it about 40 cm wide on the wall or table you're pointing at.
+4. **Scrub:** switch to the sponge and rub the phone close to paint, within 45 cm. Paint fades, then disappears, on every phone and on the big screen.
+5. **Find:** once the room is scanned, the server hides glowing pink gems on real surfaces. They appear within 1.5 m: tap one to claim it. "Finds 3/8" counts them.
+6. **Your name:** tap "Add your name" so it shows next to your paint and finds on the projector.
+
+While you paint, the phone also sends the room's shape and real colours (camera points, planes, the LiDAR mesh), so the big screen can draw the room around the paint.
+
+## Build
+
+Xcode 16+, iOS 17+, an iPhone with ARKit (LiDAR is a bonus, not required). No packages and no keys.
+
+1. Open `PinkRoom.xcodeproj`.
+2. Signing & Capabilities: pick your team, and change the bundle ID from `com.example.PinkRoom` to your own.
+3. Run on a real iPhone (AR doesn't run in the simulator). Tests: `xcodebuild test -scheme PinkRoom -destination 'platform=iOS Simulator,name=iPhone 16 Pro'`.
+
 ## See it
 
 - [The phone: Spray, Stencil, Scrub, Find](media/phone-modes.mp4)
