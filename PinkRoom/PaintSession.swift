@@ -99,6 +99,21 @@ final class PaintSession: NSObject, ObservableObject, ARSessionDelegate {
         super.init()
     }
 
+    /// Let go of everything: the spray can, the sponge, a finger on the screen.
+    /// Called when the app stops being active, since cancelled touches never report their end.
+    func stopInput() {
+        claimRef = nil
+        if touchPoint != nil { touchPoint = nil }
+        if buttonDown { buttonDown = false }
+        sprayTimer?.invalidate()
+        sprayTimer = nil
+        scrubTimer?.invalidate()
+        scrubTimer = nil
+        if scrubHint != nil { scrubHint = nil }
+    }
+
+    @objc private func appWillResignActive() { stopInput() }
+
     // MARK: Setup
 
     func attach(_ view: ARSCNView) {
@@ -109,6 +124,8 @@ final class PaintSession: NSObject, ObservableObject, ARSessionDelegate {
         view.scene.rootNode.addChildNode(renderer.roomNode)
         renderer.roomNode.addChildNode(finds.node)
         view.session.delegate = self
+        NotificationCenter.default.addObserver(self, selector: #selector(appWillResignActive),
+                                               name: UIApplication.willResignActiveNotification, object: nil)
         run()
         startTimers()
     }
@@ -216,6 +233,8 @@ final class PaintSession: NSObject, ObservableObject, ARSessionDelegate {
         case .limited: trackingHint = "Move your phone around slowly"
         }
     }
+
+    func sessionWasInterrupted(_ session: ARSession) { stopInput() }
 
     func sessionInterruptionEnded(_ session: ARSession) {
         show("Back. Point at the QR if your paint drifted.")
@@ -560,25 +579,36 @@ final class PaintSession: NSObject, ObservableObject, ARSessionDelegate {
             let each = max(1, 200 / meshes.count)
             for mesh in meshes { points += vertices(of: mesh, max: each) }
         }
-        let wirePoints = points.prefix(500).map { p -> [Double] in
-            let r = room.toRoom(point: p)
-            return [rounded(r.x), rounded(r.y), rounded(r.z)]
-        }
-
         let planes = Array(dirtyPlanes.values.prefix(20))
         for plane in planes { dirtyPlanes[plane.identifier] = nil }
-        let wirePlanes: [ScanPlane] = planes.compactMap { plane in
-            let outline = sample(plane.geometry.boundaryVertices, max: 64)
-            guard outline.count >= 3 else { return nil }
-            return ScanPlane(
-                id: plane.identifier.uuidString,
-                kind: plane.alignment == .horizontal ? "horizontal" : "vertical",
-                poly: outline.map { v in
-                    let world = plane.transform * SIMD4(v, 1)
-                    let r = room.toRoom(point: SIMD3(world.x, world.y, world.z))
-                    return [rounded(r.x), rounded(r.y), rounded(r.z)]
+
+        // Real colours from the camera image. Points out of view go without a colour, so the shape still grows.
+        let (wirePoints, wirePlanes) = CameraColors.with(frame) { colors -> ([[Double]], [ScanPlane]) in
+            let wirePoints = points.prefix(500).map { p -> [Double] in
+                let r = room.toRoom(point: p)
+                var wire = [rounded(r.x), rounded(r.y), rounded(r.z)]
+                if let rgb = colors?.rgb(at: p) { wire.append(Double(rgb)) }
+                return wire
+            }
+            let wirePlanes: [ScanPlane] = planes.compactMap { plane in
+                let outline = sample(plane.geometry.boundaryVertices, max: 64)
+                guard outline.count >= 3 else { return nil }
+                let world = { (v: SIMD3<Float>) -> SIMD3<Float> in
+                    let w = plane.transform * SIMD4(v, 1)
+                    return SIMD3(w.x, w.y, w.z)
                 }
-            )
+                let samples = sample(plane.geometry.vertices, max: 15).map(world) + [world(plane.center)]
+                return ScanPlane(
+                    id: plane.identifier.uuidString,
+                    kind: plane.alignment == .horizontal ? "horizontal" : "vertical",
+                    poly: outline.map { v in
+                        let r = room.toRoom(point: world(v))
+                        return [rounded(r.x), rounded(r.y), rounded(r.z)]
+                    },
+                    color: colors?.average(samples)
+                )
+            }
+            return (wirePoints, wirePlanes)
         }
 
         guard !wirePoints.isEmpty || !wirePlanes.isEmpty else { return }
@@ -586,7 +616,7 @@ final class PaintSession: NSObject, ObservableObject, ARSessionDelegate {
         Task { @MainActor in
             defer { self.scanning = false }
             do {
-                try await self.api.postScan(device: self.device, points: Array(wirePoints), planes: wirePlanes)
+                try await self.api.postScan(device: self.device, points: wirePoints, planes: wirePlanes)
             } catch {
                 // Planes go back in the queue unless a newer outline already replaced them.
                 for plane in planes where self.dirtyPlanes[plane.identifier] == nil {

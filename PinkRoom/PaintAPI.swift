@@ -28,6 +28,8 @@ struct ScanPlane: Encodable {
     let id: String
     let kind: String
     let poly: [[Double]]
+    /// 0xRRGGBB from the camera, left out if the plane wasn't in view.
+    let color: Int?
 }
 
 enum APIError: Error {

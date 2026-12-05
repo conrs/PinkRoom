@@ -128,4 +128,17 @@ final class PinkRoomTests: XCTestCase {
         // No normal sent: falls back to up.
         assertClose(page.finds[1].n, SIMD3(0, 1, 0))
     }
+
+    // MARK: Room colours
+
+    func testBT601FullRange() {
+        let grey = CameraColors.rgb(y: 128, cb: 128, cr: 128)
+        XCTAssertEqual(CameraColors.pack(grey.0, grey.1, grey.2), 0x808080)
+        let white = CameraColors.rgb(y: 255, cb: 128, cr: 128)
+        XCTAssertEqual(CameraColors.pack(white.0, white.1, white.2), 0xFFFFFF)
+        // Strong red: Cr high. Clamps instead of overflowing.
+        let red = CameraColors.rgb(y: 100, cb: 85, cr: 255)
+        XCTAssertEqual(CameraColors.pack(red.0, red.1, red.2) >> 16, 0xFF)
+        XCTAssertEqual(CameraColors.pack(-20, 300, 0), 0x00FF00)
+    }
 }

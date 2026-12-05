@@ -7,7 +7,11 @@ struct ContentView: View {
     @State private var showSoloOption = false
     @State private var editingName = false
     @State private var draftName = ""
-    @State private var pressing = false
+    /// GestureState, not State: SwiftUI resets it when a touch is cancelled (app backgrounded, call, Control Centre),
+    /// where a plain onEnded never fires and the spray would stay on.
+    @GestureState private var pressing = false
+    @GestureState private var finger: CGPoint?
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack {
@@ -15,9 +19,9 @@ struct ContentView: View {
                 .ignoresSafeArea()
                 .gesture(
                     DragGesture(minimumDistance: 0)
-                        .onChanged { paint.touchPoint = $0.location }
-                        .onEnded { _ in paint.touchPoint = nil }
+                        .updating($finger) { value, state, _ in state = value.location }
                 )
+                .onChange(of: finger) { _, point in paint.touchPoint = point }
 
             if paint.locked {
                 ZStack {
@@ -61,6 +65,9 @@ struct ContentView: View {
             .padding(.bottom, 8)
         }
         .animation(.spring(duration: 0.4), value: paint.locked)
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { paint.stopInput() }
+        }
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
         .task { await stencils.load() }
@@ -192,18 +199,10 @@ struct ContentView: View {
             ZStack {
                 SprayButton(label: buttonLabel, pressing: pressing, enabled: paint.locked)
                     .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { _ in
-                            if !pressing {
-                                pressing = true
-                                paint.buttonDown = true
-                            }
-                        }
-                        .onEnded { _ in
-                            pressing = false
-                            paint.buttonDown = false
-                        }
+                        DragGesture(minimumDistance: 0)
+                            .updating($pressing) { _, state, _ in state = true }
                     )
+                    .onChange(of: pressing) { _, down in paint.buttonDown = down }
                 toolToggle
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
