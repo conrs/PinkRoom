@@ -76,3 +76,9 @@ Matt wants to paint a second venue too (Agent Funk). Don't hard-code the room:
 - The server only accepts paint for rooms Matt has opened (404 otherwise): show "This room isn't open for paint yet."
 
 Do this only after the Draki room works end to end.
+
+## Browse rooms
+
+`GET https://network.con.rs/v1/rooms/paint-rooms` returns `{rooms:[{slug, title, dots, scanned}]}`: every room open for paint, busiest first. In the app, a "Rooms" sheet lists them. Opening one shows that room's paint and shape in a 3D preview (SceneKit orbit, no AR), and "Paint here" only works once you're locked onto that room's QR. The big screen does the same: `paint.html?room=<slug>`, with a room list down the left, and `&cycle=30` steps through the rooms that have paint every 30 seconds.
+
+![Big screen with two rooms](img/projector-rooms.png)
