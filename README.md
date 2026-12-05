@@ -13,3 +13,14 @@ Built at the Draki Pink Hackathon, San Francisco, Dec 4 2026. **Unofficial:** ma
 - Event rules, server, anchor QR, pictures: [docs/CONTEXT.md](docs/CONTEXT.md)
 
 ![The big screen](docs/img/projector-room-scan.png)
+
+## Trailer (Runware video)
+
+The big screen sends a still of the painted 3D room to Runware's video API (Seedance 2.5, 720p, 5 s), and plays the clip full screen at the finale: `https://network.con.rs/network/paint.html?trailer=1`.
+
+## Roadmap: the city
+
+- **Outdoors:** Apple's geo anchors (`ARGeoTrackingConfiguration`, supported in San Francisco) pin paint to latitude and longitude, so no QR is needed. Each city block is a room.
+- **Indoors, with no QR:** a room is anchored by a saved `ARWorldMap` that the next phone recognises.
+- **Rooms split as you walk:** more than about 15 m from the nearest paint starts a new room.
+

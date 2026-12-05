@@ -11,6 +11,7 @@ Draki Pink Hackathon, Fri Dec 4 2026, 4 to 11 PM, Wefunder, 1885 Mission St, San
 - **Submit a public GitHub repo** by **8:45 PM** at https://draki.ai/pinkhackathon/application. The form asks for the project name, a one-line description, the repo, participants and their emails, and the tools used.
 - Schedule: 6:30 dinner, 8:45 submissions close, 9:00 first round of judging, 10:00 final pitches and awards.
 - The organizers' hint: "don't ship AI slop". No judging criteria are published. Matt's own focus: UI/UX and a fast, well-executed product.
+- Runware powers the trailer: a still of the painted room becomes a 5 s video (Seedance 2.5 image-to-video).
 - Sponsors, on the "Tools used" list: OpenAI, LingCode, Runware, Context.dev, Boat, TrustedRouter by NYTE.
 - **Context.dev** (a $400 prize for best use) powers two things: opening a room from any event link (web scrape: title, date, sponsors), and **logo stencils** (brand API: each sponsor's logo, sprayed onto the wall in pink). See BRIEF.md.
 
