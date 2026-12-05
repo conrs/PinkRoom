@@ -65,3 +65,14 @@ After lock, every phone also tells the server what the room looks like, in the s
 4. A 60-second demo: lock on, spray the table, the projector lights up pink, someone else adds paint.
 
 **Fallback if sharing slips:** solo painting on one phone with the same UI, plus "Send to the big screen", which POSTs anyway. The projector still fills.
+
+## Stretch: any room, not just this one
+
+Matt wants to paint a second venue too (Agent Funk). Don't hard-code the room:
+- Each room has its own slug and its own QR, which encodes `https://network.con.rs/<slug>`.
+- On launch, scan for any QR with Vision (`VNDetectBarcodesRequest`) and read the slug from its URL.
+- Build the `ARReferenceImage` **at runtime** from that QR (`ARReferenceImage(cgImage, orientation:, physicalWidth:)`), rendering `https://network.con.rs/network/qr/<slug>.svg` or using the detected code's crop. Physical width: a per-room constant, entered once (a "QR width in cm" field), defaulting to the Draki value.
+- Use `/v1/rooms/<slug>/paint` and `/v1/rooms/<slug>/scan` throughout. Big screen: `https://network.con.rs/network/paint.html?room=<slug>`.
+- The server only accepts paint for rooms Matt has opened (404 otherwise): show "This room isn't open for paint yet."
+
+Do this only after the Draki room works end to end.
