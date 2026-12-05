@@ -117,3 +117,16 @@ A **Spray / Scrub** toggle next to the spray button (sponge icon for Scrub). Scr
 **Reading scrubs:** poll `GET /v1/rooms/<slug>/scrubs?since=<id>` every second. It returns `{scrubs: [{id, x, y, z, r, amount, upto}], next}`, up to 5000 per page.
 
 **The wear rule (the same on the big screen, apply it exactly):** for each dot d and each scrub s with `d.id <= s.upto`, add `s.amount * max(0, 1 - distance(d, s) / s.r)` to the dot's wear. Draw the dot at opacity `1 - wear`; at `wear >= 1` it's gone. `upto` is the newest paint id when the scrub arrived, so paint sprayed later over a scrubbed spot is fresh. Apply each scrub to the dots you already have, and apply known scrubs to dots that arrive later. A spatial hash of 25 cm cells keeps this fast.
+
+## Pink Finds (a hunt)
+
+Once the phones have scanned about 20 m² of surfaces, the server hides gems on real surfaces: 8 to start, more as the scan grows, never within 1.5 m of the QR. About one in four is a sponsor's logo.
+
+- **Poll** `GET /v1/rooms/<slug>/finds` every 3 s. It returns `{finds:[{ref, x,y,z, nx,ny,nz, kind:"gem"|"logo", domain, logo, foundBy, foundAt}], total, found}`, with positions and normals in frame F.
+- **Render** each unfound find only when the camera is within 1.5 m, fading in between 1.5 m and 1.0 m. Draw it as a small glowing #FFBAFF gem (a spinning octahedron, about 8 cm) sitting on its surface, offset along its normal. For `kind: "logo"`, draw the `logo` image instead (the SVG handling is the same as for stencils). Hide found ones, or show them dimmed with `foundBy`.
+- **Claim:** a tap whose raycast lands within 15 cm of a find sends `POST /v1/rooms/<slug>/finds/<ref>/claim {device, who?, x,y,z}`, where x,y,z is the camera position in F.
+  - 200: a big haptic, a sparkle, and "You found it!"
+  - 409 `{foundBy}`: "Already found by <name>"
+  - 403: "Get closer"
+- **Counter:** a small "Finds 3/8" in the corner, from `found`/`total`.
+- **The big screen** shows unfound finds as a faint "?" and found ones with the finder's name, so the room can see where to look.
