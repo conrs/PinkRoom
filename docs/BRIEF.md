@@ -82,3 +82,18 @@ Do this only after the Draki room works end to end.
 `GET https://network.con.rs/v1/rooms/paint-rooms` returns `{rooms:[{slug, title, dots, scanned}]}`: every room open for paint, busiest first. In the app, a "Rooms" sheet lists them. Opening one shows that room's paint and shape in a 3D preview (SceneKit orbit, no AR), and "Paint here" only works once you're locked onto that room's QR. The big screen does the same: `paint.html?room=<slug>`, with a room list down the left, and `&cycle=30` steps through the rooms that have paint every 30 seconds.
 
 ![Big screen with two rooms](img/projector-rooms.png)
+
+## Logo stencils (Context.dev)
+
+Each room has a list of brands (its sponsors). Context.dev's brand API supplies their logos, and you spray a logo onto the wall as a pink stencil.
+
+- `GET https://network.con.rs/v1/rooms/<slug>/stencils` returns `{stencils:[{domain, title, color, logo}]}`. `logo` is an absolute URL on network.con.rs (`/v1/rooms/<slug>/stencils/<domain>.png`), so load it like any image. It's usually a PNG; if the Content-Type is `image/svg+xml`, skip that stencil.
+- **Picker:** a horizontal strip of logos just above the spray button. Tap one to turn it on, tap it again to go back to free spray.
+- **Spraying a stencil:** on a hold, raycast once at the centre of the screen. Rasterize the logo into a ~48×48 grid and keep the cells with alpha > 0.5. If the logo has an opaque background (no alpha), keep the cells whose luminance differs from the corner pixel's. Place one dot per cell on the hit plane, centred on the hit point, scaled so the logo is about 40 cm wide, oriented to the surface normal with gravity up (the logo's top towards world +Y, or for a floor or table, away from the phone), all in the selected pink. Use a dot radius of 0.006 m: the big screen draws dots with r < 0.02 as fine stencil paint, so the shape reads. POST through `/paint` as usual, in batches of 300 or fewer. A one-shot spray per hold, with a haptic.
+- Draki's brands: openai.com, lingcode.dev, runware.ai, context.dev, boat.dev, trustedrouter.com, draki.ai.
+
+![Big screen with stencils](img/projector-stencils.png)
+
+## Rooms opened from a link (Context.dev)
+
+Matt opens a room from an event's URL (a Luma page, say). The server reads the page through Context.dev's scrape API and creates an open pink room with the event's title and date, and the sponsors it links to become that room's stencils. The app needs nothing new: the room shows up in `paint-rooms`, and its QR is `https://network.con.rs/<slug>`.

@@ -7,6 +7,7 @@ Built at the Draki Pink Hackathon, San Francisco, Dec 4 2026. **Unofficial:** ma
 - iPhone app: SwiftUI + ARKit (this repo)
 - Server: https://network.con.rs (paint and room-scan API, no login)
 - Big screen: https://network.con.rs/network/paint.html
+- Logos and event pages via Context.dev: sponsors' logos become pink stencils, and any event link becomes a room
 
 - Build brief (shared coordinate frame, API, look): [docs/BRIEF.md](docs/BRIEF.md)
 - Event rules, server, anchor QR, pictures: [docs/CONTEXT.md](docs/CONTEXT.md)
