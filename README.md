@@ -8,4 +8,7 @@ Built at the Draki Pink Hackathon, San Francisco, Dec 4 2026. **Unofficial:** ma
 - Server: https://network.con.rs (paint and room-scan API, no login)
 - Big screen: https://network.con.rs/network/paint.html
 
-The build brief, with the shared coordinate frame, API and look, is in [docs/BRIEF.md](docs/BRIEF.md).
+- Build brief (shared coordinate frame, API, look): [docs/BRIEF.md](docs/BRIEF.md)
+- Event rules, server, anchor QR, pictures: [docs/CONTEXT.md](docs/CONTEXT.md)
+
+![The big screen](docs/img/projector-room-scan.png)
